@@ -1,0 +1,84 @@
+#!/usr/bin/bash
+if [[ "$1" == "-h" ]] || [[ "$1" == "--help" ]] ; then
+   echo "Usage: gentoo-update [OPTIONS]
+
+Options:
+ -h, --help             Show this help message then exit.
+
+ --no-sync, -ns         Don't sync, use if the previous update
+                        attempt failed in order to reduce strain
+                        on the mirrors. 
+
+Updates the system, removes unnecessary packages, rebuild packages
+broken due to perl updates, fixes any vulnurabilities via glsa-check,
+and updates most/all local databases. It is designed to be run without
+you needing to be watching it, which may result in unwanted
+autounmasks and use-flag changes"
+   exit 
+fi
+
+#if [[ $EUID -ne 0 ]]; then
+#   echo "This script must be run as root" 
+#   exit 1
+#fi
+
+stage="hi guys"
+user=$DOAS_USER
+
+function errornotif {
+notify-send "Update failed!" "Error in $stage phase, check /var/log/gentoo-update.error for details" ; exit
+}
+
+function huh {
+notify-send 'Update failed!' "Error during $stage?? How'd you do that? Check /var/log/gentoo-update.error for details" ; exit
+}
+
+if [ "$1" != "--no-sync" ] && [ "$1" != "-ns" ]; then
+   stage="sync"
+   doas eix-sync || errornotif 
+fi
+
+function update {
+stage="system update" 
+doas emerge --keep-going --autounmask-continue=y -vuUDN --tree --exclude ocaml-gettext --exclude ocaml-gettext-stub --exclude dev-lang/ocaml @world || errornotif
+
+stage="depclean" 
+doas emerge -c || huh
+
+stage="esearch update" 
+doas eupdatedb || errornotif
+
+stage="pfl update" 
+pfl || errornotifdoas 
+
+stage="perl-fix" 
+doas perl-cleaner --all -- -v || errornotif
+
+stage="reverse dependency fix" 
+doas revdep-rebuild -iv -- || errornotif
+
+stage="glsa scan" 
+doas glsa-check -tq all || huh
+
+stage="glsa fix" 
+doas glsa-check -fq all || errornotif
+
+stage="flatpak update" 
+doas flatpak upgrade -y --noninteractive || errornotif
+
+stage="obselete package detection" 
+doas eix-test-obsolete || huh
+}
+
+time update #2>/var/log/gentoo-update.error
+
+while true; do
+   read -rp 'Do you want to run dispatch-conf? (y/N) ' yn
+   case $yn in
+      [yY] ) errornotif="dispatch-conf"
+         doas dispatch-conf || errornotif
+      break;;
+
+      * ) break;;
+   esac
+done

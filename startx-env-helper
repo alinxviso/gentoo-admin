@@ -1,0 +1,2 @@
+#!/usr/local/bin/fishlogin
+exec dbus-run-session startx

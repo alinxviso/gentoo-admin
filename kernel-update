@@ -1,0 +1,183 @@
+#!/usr/bin/bash
+
+
+
+
+
+## Help options
+if [[ "$1" == "-h" ]] || [[ "$1" == "--help" ]] ; then
+	echo "Usage: kernel-update [OPTION]
+Bash script to update the kernel on Gentoo/Gentoo-based systems
+
+Options:
+ -h, --help             Show this help message then exit.
+
+ -s, --skip             Skip configuration and upgrade, will fail
+                        if there is not an existing config.
+
+
+
+It is recommended to update the system prior to updating the kernel
+to ensure that the sources are up to date and software is compliant
+with the new kernel.
+
+It is also recommended to leave this running overnight on weaker to 
+middle powered systems as compiling the kernel is rather power
+intensive.
+
+The script rebuilds bzImage (sometimes), the kernel, rebuilds and
+installs the modules, and installs the built kernel, in that order."
+	exit 
+fi
+
+
+
+
+
+## Check if being run as root, POSIX standard is to use 'id -u' as $EUID is a bashism, however $EUID is quicker
+
+if [[ $EUID -ne 0 ]]; then
+   echo "This script must be run as root" 
+   exit 1
+fi
+
+
+
+
+
+## Definitions
+function endmessage {
+	echo $'\nCheck your bootloader for the new kernel!!!!'
+	echo $'\nPlease reboot into the new kernel and remerge the @module-rebuild and @x11-module-rebuild sets.'
+}
+
+function cdfailexit {
+	echo $'\n /usr/src/linux doesn\'t exist or is unavailable, try running \"eselect kernel list\" to see if you have selected the kernel sources, or emerge them with the +symlink useflag'
+	exit
+}
+
+function kernelgencmd {
+#	make bzImage -j16 -l16 KCFLAGS="-march=native -O2 -pipe -fipa-pta"
+	make -j16 -l16 KCFLAGS="-march=native -O2 -pipe -fipa-pta"
+	make modules -j16 -l16 KCFLAGS="-march=native -O2 -pipe -fipa-pta"
+	make modules_install
+	make install
+	cd "$currentdirectory" || exit
+}
+
+function updateconfig {
+while true; do
+	read -rp 'Do you want to see and configure any new kernel options, if any? (y/n) ' yn
+	case $yn in
+		[yY] ) echo
+			make oldconfig && config="updatecustom"
+		break;;
+
+		[nN] ) echo
+			make olddefconfig && config="updatedef"
+		break;;
+
+		* ) echo Invalid Response
+	esac
+done
+}
+
+function premessage {
+read -n 1 -rp 'Before continuing make sure you selected the new sources with "eselect kernel set" and update your bootloader after!!!! (Press any key to continue or ^c to exit)' b4continue
+	case "$b4continue" in
+		* ) echo "$b4continue"
+	esac
+}
+
+TIMEFORMAT="Kernel update took %E"
+
+currentdirectory=$(pwd)
+
+config="unset"
+
+
+
+
+
+## Start of script
+
+premessage
+
+cd /usr/src/linux || cdfailexit 
+
+if [[ "$1" == "-s" ]] || [[ "$1" == "--skip" ]] ; then
+	if [ -e /usr/src/linux/.config ] ; then
+		echo Kernel config found!! Compiling in 3...
+		sleep 1
+		echo 2...
+		sleep 1
+		echo 1...
+	else
+		echo No kernel config found!!! Please create one using either \"make config\" to create a default or \"make nconfig\" to customize it.
+	fi
+	time kernelgencmd
+	endmessage 
+	exit
+fi
+
+while true; do
+	read -rp 'Do you want to copy the config from the running kernel? (Y/n) ' yn
+	case $yn in
+
+		[nN] ) 
+			echo $'\nNot copying config.'
+			while true; do
+				read -rp 'Do you want to generate a default config? (y/N) ' config 
+					case $config in
+						[yY] ) 
+							make config && config='default' || echo 'Unable to make default config, please check that /usr/src/linux exists and there is the correct makefile'
+						break;;
+						* ) 
+							echo Not creating default config
+						break;;
+					esac
+			done
+		break;;
+		* )
+			echo $'\nCopying config in 3...'
+			sleep 1
+			echo 2...
+			sleep 1
+			echo 1...
+			sleep 1
+			zcat /proc/config.gz > /usr/src/linux/.config && echo Copied! || echo Failed to Copy! Please check if /proc/config.gz/zcat exist, and ensure the \'configs\' module is loaded.
+			updateconfig
+		break;;
+	esac
+done
+
+while true; do
+	read -rp 'Do you want to configure the kernel manually? (y/n) ' config
+		case $config in
+			[yY] ) config="manual" 
+				make nconfig
+				echo
+			break;;
+			[nN] ) config="unchanged/missing"
+				echo
+			break;;
+		esac
+done
+
+while true; do
+	read -rp 'Press any key to begin compilation' any
+	case $any in
+		* ) break;;
+	esac
+done
+
+echo $'\nStarting compile and install in 3...'
+sleep 1
+echo 2...
+sleep 1
+echo 1...
+sleep 1
+
+time kernelgencmd
+
+endmessage
