@@ -57,7 +57,8 @@ doas perl-cleaner --all --verbose || errornotif
 stage="reverse dependency fix" 
 doas revdep-rebuild --ignore --verbose || errornotif
 
-stage="glsa scan" 
+stage="glsa scan"
+glsa_found=0
 doas glsa-check --test --quiet all || huh
 export error_code=$?
 if [ $error_code = 6 ];then
@@ -76,7 +77,7 @@ stage="obselete package detection"
 doas eix-test-obsolete || huh
 }
 
-time update 2>&1 | doas tee /var/log/gentoo-update.error
+time update #2>&1 | doas tee /var/log/gentoo-update.error
 
 if [ $glsa_found = 1 ];then
 	notify-send "CHECK 'glsa-check -t all'!!!! A GLSA has been found on your system!!!"

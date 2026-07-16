@@ -55,6 +55,7 @@ stage="reverse dependency fix"
 revdep-rebuild --ignore --verbose || errornotif
 
 stage="glsa scan" 
+glsa_found=0
 doas glsa-check --test --quiet all || huh
 export error_code=$?
 if [ $error_code = 6 ];then
