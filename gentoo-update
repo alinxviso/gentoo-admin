@@ -1,6 +1,6 @@
 #!/usr/bin/bash
 if [[ "$1" == "-h" ]] || [[ "$1" == "--help" ]] ; then
-   echo "Usage: gentoo-update [OPTIONS]
+   echo "Usage: $(basename $0) [OPTIONS]
 
 Options:
  -h, --help             Show this help message then exit.
@@ -11,9 +11,7 @@ Options:
 
 Updates the system, removes unnecessary packages, rebuild packages
 broken due to perl updates, fixes any vulnurabilities via glsa-check,
-and updates most/all local databases. It is designed to be run without
-you needing to be watching it, which may result in unwanted
-autounmasks and use-flag changes"
+and updates most/all local databases."
    exit 
 fi
 
@@ -51,19 +49,25 @@ stage="depclean"
 doas emerge -c || huh
 
 stage="pfl update" 
-pfl || errornotifdoas 
+pfl || errornotif 
 
 stage="perl-fix" 
-doas perl-cleaner --all -- -v || errornotif
+doas perl-cleaner --all --verbose || errornotif
 
 stage="reverse dependency fix" 
-doas revdep-rebuild -iv -- || errornotif
+doas revdep-rebuild --ignore --verbose || errornotif
 
 stage="glsa scan" 
-doas glsa-check -tq all || huh
+doas glsa-check --test --quiet all || huh
+export error_code=$?
+if [ $error_code = 6 ];then
+   notify-send "CHECK 'glsa-check -t all'!!!! A GLSA has been found on your system!!!"
+   error_code=
+   glsa_found=1
+fi
 
-stage="glsa fix" 
-doas glsa-check -fq all || errornotif
+#stage="glsa fix" 
+#doas glsa-check -fq all || errornotif
 
 stage="flatpak update" 
 doas flatpak upgrade -y --noninteractive || errornotif
@@ -73,6 +77,11 @@ doas eix-test-obsolete || huh
 }
 
 time update 2>&1 | doas tee /var/log/gentoo-update.error
+
+if [ $glsa_found = 1 ];then
+	notify-send "CHECK 'glsa-check -t all'!!!! A GLSA has been found on your system!!!"
+	echo "CHECK 'glsa-check -t all'!!!! A GLSA has been found on your system!!!"
+fi
 
 while true; do
    read -rp 'Do you want to run dispatch-conf? (y/N) ' yn
