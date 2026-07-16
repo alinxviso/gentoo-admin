@@ -49,16 +49,19 @@ stage="pfl update"
 pfl || errornotifdoas 
 
 stage="perl-fix" 
-perl-cleaner --all -- -v || errornotif
+perl-cleaner --reallyall --verbose || errornotif
 
 stage="reverse dependency fix" 
-revdep-rebuild -iv -- || errornotif
+revdep-rebuild --ignore --verbose || errornotif
 
 stage="glsa scan" 
-glsa-check -tq all || huh
-
-stage="glsa fix" 
-glsa-check -fq all || errornotif
+doas glsa-check --test --quiet all || huh
+export error_code=$?
+if [ $error_code = 6 ];then
+   echo "CHECK 'glsa-check -t all'!!!! A GLSA has been found on your system!!!"
+   error_code=
+   glsa_found=1
+fi
 
 stage="flatpak update" 
 flatpak upgrade -y --noninteractive || errornotif
@@ -68,6 +71,9 @@ eix-test-obsolete || huh
 }
 
 time reinstall #2>/var/log/gentoo-update.error
+if [ $glsa_found = 1 ];then
+   echo "CHECK 'glsa-check -t all'!!!! A GLSA has been found on your system!!!"
+fi
 
 while true; do
    read -rp 'Do you want to run dispatch-conf? (y/N) ' yn
