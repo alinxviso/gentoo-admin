@@ -17,6 +17,8 @@ autounmasks and use-flag changes"
    exit 
 fi
 
+# unused: script requires being run as normal user in order for desktop notifications to work
+# if you know a work around, please tell me or submit a pull or whatever
 #if [[ $EUID -ne 0 ]]; then
 #   echo "This script must be run as root" 
 #   exit 1
@@ -36,17 +38,17 @@ notify-send 'Update failed!' "Error during $stage?? How'd you do that? Check /va
 if [ "$1" != "--no-sync" ] && [ "$1" != "-ns" ]; then
    stage="sync"
    doas eix-sync || errornotif 
+
+   stage="esearch update" 
+   doas eupdatedb || errornotif
 fi
 
 function update {
 stage="system update" 
-doas emerge --keep-going --autounmask-continue=y -vuUDN --tree --exclude ocaml-gettext --exclude ocaml-gettext-stub --exclude dev-lang/ocaml @world || errornotif
+doas emerge --keep-going --verbose --update --newuse --deep --tree @world || errornotif
 
 stage="depclean" 
 doas emerge -c || huh
-
-stage="esearch update" 
-doas eupdatedb || errornotif
 
 stage="pfl update" 
 pfl || errornotifdoas 
@@ -70,13 +72,13 @@ stage="obselete package detection"
 doas eix-test-obsolete || huh
 }
 
-time update #2>/var/log/gentoo-update.error
+time update 2>&1 | doas tee /var/log/gentoo-update.error
 
 while true; do
    read -rp 'Do you want to run dispatch-conf? (y/N) ' yn
    case $yn in
       [yY] ) errornotif="dispatch-conf"
-         doas dispatch-conf || errornotif
+         doas dispatch-conf || huh
       break;;
 
       * ) break;;
