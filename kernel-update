@@ -57,11 +57,11 @@ function cdfailexit {
 }
 
 function kernelgencmd {
-#	make bzImage -j16 -l16 KCFLAGS="-march=native -O2 -pipe -fipa-pta"
-	make -j16 -l16 KCFLAGS="-march=native -O2 -pipe -fipa-pta"
-	make modules -j16 -l16 KCFLAGS="-march=native -O2 -pipe -fipa-pta"
-	make modules_install
-	make install
+#	make bzImage -j16 -l16 KCFLAGS="-march=native -O2 -pipe -fipa-pta" 
+	make -j14 -l14 KCFLAGS="-march=native -O2 -pipe" 
+	make modules -j14 -l14 KCFLAGS="-march=native -O2 -pipe" 
+	make modules_install -j16 -l16 
+	make install -j16 -l16 
 	cd "$currentdirectory" || exit
 }
 
@@ -112,6 +112,7 @@ if [[ "$1" == "-s" ]] || [[ "$1" == "--skip" ]] ; then
 		echo 2...
 		sleep 1
 		echo 1...
+		sleep 1
 	else
 		echo No kernel config found!!! Please create one using either \"make config\" to create a default or \"make nconfig\" to customize it.
 	fi
