@@ -42,46 +42,19 @@ if [[ $EUID -ne 0 ]]; then
 fi
 
 
-
-
-
-## Definitions
-function endmessage {
-	echo $'\nCheck your bootloader for the new kernel!!!!'
-	echo $'\nPlease reboot into the new kernel and remerge the @module-rebuild and @x11-module-rebuild sets.'
-}
+TIMEFORMAT="Kernel update took %E"
+currentdirectory=$(pwd)
+config="unset"
 
 function cdfailexit {
 	echo $'\n /usr/src/linux doesn\'t exist or is unavailable, try running \"eselect kernel list\" to see if you have selected the kernel sources, or emerge them with the +symlink useflag'
+	cd "$currentdirectory"
 	exit
 }
 
-function kernelgencmd {
-#	make bzImage -j16 -l16 KCFLAGS="-march=native -O2 -pipe -fipa-pta" 
-	make -j14 -l14 KCFLAGS="-march=native -O2 -pipe" 
-	make modules -j14 -l14 KCFLAGS="-march=native -O2 -pipe" 
-	make modules_install -j16 -l16 
-	make install -j16 -l16 
-	cd "$currentdirectory" || exit
-}
+cd /usr/src/linux || cdfailexit 
 
-function updateconfig {
-while true; do
-	read -rp 'Do you want to see and configure any new kernel options, if any? (y/n) ' yn
-	case $yn in
-		[yY] ) echo
-			make oldconfig && config="updatecustom"
-		break;;
-
-		[nN] ) echo
-			make olddefconfig && config="updatedef"
-		break;;
-
-		* ) echo Invalid Response
-	esac
-done
-}
-
+## Function definitions
 function premessage {
 read -n 1 -rp 'Before continuing make sure you selected the new sources with "eselect kernel set" and update your bootloader after!!!! (Press any key to continue or ^c to exit)' b4continue
 	case "$b4continue" in
@@ -89,32 +62,73 @@ read -n 1 -rp 'Before continuing make sure you selected the new sources with "es
 	esac
 }
 
-TIMEFORMAT="Kernel update took %E"
+function kernelgencmd {
+#	make bzImage -j16 -l16 KCFLAGS="-march=native -O2 -pipe -fipa-pta" 
+	make -j"$(nproc --all --ignore 2)" -l"$(nproc --all --ignore 2)" KCFLAGS="-march=native" 
+	make modules -j"$(nproc --all --ignore 2)" -l"$(nproc --all --ignore 2)" KCFLAGS="-march=native" 
+	make modules_install -j16 -l16 
+	make install -j16 -l16 
+	cd "$currentdirectory" || exit
+}
 
-currentdirectory=$(pwd)
+function updateconfig {
+	while true; do
+		echo
+		read -rp 'Do you want to see and configure any new kernel options, if any? (Y/n) ' yn
+		case $yn in
+			[nN] ) echo
+				make olddefconfig && config="updatedef"
+			break;;
+			* ) echo
+				make oldconfig && config="updatecustom"
+			break;;
+			#* ) echo Invalid Response
+		esac
+	done
+}
 
-config="unset"
+function rm_extraversion {
+	while true; do
+		echo
+		read -rp"Do you want to remove the \"EXTRAVERSION\" line in the Makefile? This will change the \`uname -r\` from '${VERSION}.${PATCHLEVEL}.${SUBLEVEL}${EXTRAVERSION}\${LOCALVERSION}' to '${VERSION}.${PATCHLEVEL}.${SUBLEVEL}\${LOCALVERSION}'.
+\${LOCALVERSION} is set by 'CONFIG_LOCALVERSION'
+WARNING: This is a DESTRUCTIVE option, meaning you may not be able to undo it without prior knowledge of what the EXTRAVERSION was. (y/n) " yn
+		case $yn in
+			[yY] ) echo "Removing \"EXTRAVERSION\" in 3..."
+					sleep 1
+					echo 2...
+					sleep 1
+					echo 1...
+					sleep 1
+					sed -i 's,^EXTRAVERSION.*,,g' Makefile && echo "\"EXTRAVERSION\" removed."
+			break;;
+			[nN] ) echo "Leaving 'EXTRAVERSION' unchanged"
+			break;;
+			* ) echo Invalid Response
+		esac
+	done
+}
 
-
-
+function endmessage {
+	echo $'\nCheck your bootloader for the new kernel!!!!'
+	echo $'\nPlease reboot into the new kernel and remerge the @module-rebuild and @x11-module-rebuild sets.'
+}
 
 
 ## Start of script
 
 premessage
 
-cd /usr/src/linux || cdfailexit 
-
 if [[ "$1" == "-s" ]] || [[ "$1" == "--skip" ]] ; then
 	if [ -e /usr/src/linux/.config ] ; then
-		echo Kernel config found!! Compiling in 3...
+		echo Kernel config found. Compiling in 3...
 		sleep 1
 		echo 2...
 		sleep 1
 		echo 1...
 		sleep 1
 	else
-		echo No kernel config found!!! Please create one using either \"make config\" to create a default or \"make nconfig\" to customize it.
+		echo No kernel config found. Please create one using either \"make config\" to create a default or \"make nconfig\" to customize it, or select the equivalent options within the script.
 	fi
 	time kernelgencmd
 	endmessage 
@@ -124,17 +138,16 @@ fi
 while true; do
 	read -rp 'Do you want to copy the config from the running kernel? (Y/n) ' yn
 	case $yn in
-
 		[nN] ) 
-			echo $'\nNot copying config.'
+			echo $'Not copying config.\n'
 			while true; do
 				read -rp 'Do you want to generate a default config? (y/N) ' config 
 					case $config in
 						[yY] ) 
-							make config && config='default' || echo 'Unable to make default config, please check that /usr/src/linux exists and there is the correct makefile'
+							make config && config='default' || echo $'Unable to make default config, please check that /usr/src/linux exists and there is the correct makefile.\n' #reminder: create another error handler here
 						break;;
 						* ) 
-							echo Not creating default config
+							echo $'Not creating default config. This will result in error or one being made anyways if one does not already exist.\n'
 						break;;
 					esac
 			done
@@ -146,20 +159,29 @@ while true; do
 			sleep 1
 			echo 1...
 			sleep 1
-			zcat /proc/config.gz > /usr/src/linux/.config && echo Copied! || echo Failed to Copy! Please check if /proc/config.gz/zcat exist, and ensure the \'configs\' module is loaded.
-			updateconfig
+			zcat /proc/config.gz > /usr/src/linux/.config && echo $'Copied.\n'|| echo Failed to Copy. Please check if /proc/config.gz/zcat exists, and ensure the \'configs\' module is loaded. #reminder: create another error handler here as well
 		break;;
 	esac
 done
+if grep -q "EXTRAVERSION = " Makefile;then
+	set -a
+	source <(awk '/^VERSION/,/^EXTRAVERSION/ {gsub(/ *= */, "=");print}' Makefile)
+	set +a
+	rm_extraversion
+else
+	echo '"EXTRAVERSION" not found, skipping.'
+fi
+updateconfig
 
 while true; do
+	echo
 	read -rp 'Do you want to configure the kernel manually? (y/n) ' config
 		case $config in
 			[yY] ) config="manual" 
 				make nconfig
 				echo
 			break;;
-			[nN] ) config="unchanged/missing"
+			[nN] ) config="unchanged"
 				echo
 			break;;
 		esac
@@ -178,7 +200,5 @@ echo 2...
 sleep 1
 echo 1...
 sleep 1
-
 time kernelgencmd
-
 endmessage

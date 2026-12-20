@@ -5,13 +5,13 @@ if [[ "$1" == "-h" ]] || [[ "$1" == "--help" ]] ; then
 Options:
  -h, --help             Show this help message then exit.
 
- --no-sync, -ns         Don't sync, use if the previous update
+ --no-sync, -ns         Don't sync. Use if the previous update
                         attempt failed in order to reduce strain
                         on the mirrors. 
 
-Remerges the ENTIRE system, removes unnecessary packages, rebuild any
-packages broken due to perl updates, fixes any vulnurabilities via
-glsa-check, and updates most/all local databases."
+Remerges the ENTIRE system, removes unnecessary packages, rebuilds any packages
+broken due to perl updates, and checks for any known vulnurabilities via 
+glsa-check."
    exit 
 fi
 
@@ -40,13 +40,13 @@ fi
 
 function reinstall {
 stage="system reinstall" 
-emerge --keep-going --verbose --update --newuse --deep --emptytree @world || errornotif
+emerge --ask --keep-going --verbose --update --newuse --deep --emptytree @world || errornotif
 
 stage="depclean" 
-emerge -c || huh
+emerge --depclean || huh
 
 stage="pfl update" 
-pfl || errornotifdoas 
+pfl || errornotif
 
 stage="perl-fix" 
 perl-cleaner --reallyall --verbose || errornotif
@@ -56,7 +56,7 @@ revdep-rebuild --ignore --verbose || errornotif
 
 stage="glsa scan" 
 glsa_found=0
-doas glsa-check --test --quiet all || huh
+glsa-check --test --quiet all || huh
 export error_code=$?
 if [ $error_code = 6 ];then
    echo "CHECK 'glsa-check -t all'!!!! A GLSA has been found on your system!!!"
@@ -76,13 +76,4 @@ if [ $glsa_found = 1 ];then
    echo "CHECK 'glsa-check -t all'!!!! A GLSA has been found on your system!!!"
 fi
 
-while true; do
-   read -rp 'Do you want to run dispatch-conf? (y/N) ' yn
-   case $yn in
-      [yY] ) errornotif="dispatch-conf"
-         dispatch-conf || errornotif
-      break;;
-
-      * ) break;;
-   esac
-done
+echo 'Reinstall done. Remember to run `dispatch-conf`'
