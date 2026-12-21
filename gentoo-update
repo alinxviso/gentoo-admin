@@ -25,7 +25,19 @@ fi
 #fi
 
 DOAS=$(which doas || which sudo || which pkexec || which run0 || su -mc )
-user=$DOAS_USER
+
+# Logic to allow for logging while keeping the script interactive. It requires `script` which should be
+# included with sys-apps/util-linux by default. It re-execs the script in `script` so stdout and stderr
+# can be seperated without making it uninteractable or uncolored.
+# UNDER NO CIRCUMSTANCES SHOULD THE IF STATEMENT BE REMOVED. Doing so will result in a fork bomb.
+if [[ -z "$__WITHIN_WRAPPER" ]]; then
+    export __WITHIN_WRAPPER=1
+    exec script -q -e -c "$(printf '%q ' "$0" "$@")" /dev/null \
+        > >(tee >($__DOAS tee /var/log/gentoo-update.log >/dev/null)) \
+        2> >(tee >($__DOAS tee /var/log/gentoo-update.error >/dev/null) >&2)
+fi
+
+user=$__DOAS_USER
 stage="intro"
 
 function errornotif {
@@ -38,46 +50,46 @@ notify-send 'Update failed!' "Error during $stage?? How'd you do that? Check /va
 
 if [ "$1" != "--no-sync" ] && [ "$1" != "-ns" ]; then
    stage="sync"
-   $DOAS eix-sync || errornotif 
+   $__DOAS eix-sync || errornotif 
 fi
 
 function update {
 stage="system update" 
-$DOAS emerge --keep-going --verbose --update --newuse --deep --tree @world || errornotif
+$__DOAS emerge --keep-going --verbose --update --newuse --deep --tree @world || errornotif
 
 stage="depclean" 
-$DOAS emerge -c || errornotif
+$__DOAS emerge -c || errornotif
 
 stage="pfl update" 
 pfl || errornotif 
 
 stage="perl-fix" 
-$DOAS perl-cleaner --all --verbose || errornotif
+$__DOAS perl-cleaner --all --verbose || errornotif
 
 stage="reverse dependency fix" 
-$DOAS revdep-rebuild --ignore --verbose || errornotif
+$__DOAS revdep-rebuild --ignore --verbose || errornotif
 
 stage="glsa scan"
 glsa_found=0
-$DOAS glsa-check --test --quiet all || uhoh
+$__DOAS glsa-check --test --quiet all
 export error_code=$?
-if [ $error_code = 6 ];then
+if [ $error_code -eq 6 ];then
    notify-send "CHECK 'glsa-check -t all'!!!! A GLSA has been found on your system!!!"
    error_code=
    glsa_found=1
 fi
 
 #stage="glsa fix" 
-#$DOAS glsa-check -fq all || errornotif
+#$__DOAS glsa-check -fq all || errornotif
 
 stage="flatpak update" 
-$DOAS flatpak upgrade -y --noninteractive || errornotif
+$__DOAS flatpak upgrade -y --noninteractive || errornotif
 
 stage="obselete package detection" 
-$DOAS eix-test-obsolete || uhoh
+$__DOAS eix-test-obsolete || uhoh
 }
 
-time update #2>&1 | $DOAS tee /var/log/gentoo-update.error
+time update
 
 if [ $glsa_found = 1 ];then
 	notify-send "CHECK 'glsa-check -t all'!!!! A GLSA has been found on your system!!!"
