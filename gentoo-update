@@ -28,7 +28,8 @@ fi
 #fi
 
 stage="intro"
-__user=${DOAS_USER:-${SUDO_USER:-$PKEXEC_UID}}
+__user="${DOAS_USER:-${SUDO_USER:-$(id -un "${PKEXEC_UID:-$EUID}")}}"
+__uid="${PKEXEC_UID:-$(id -un "$__user")}"
 [[ $EUID -eq 0 ]] && __doas='' || __doas=$(which doas || which sudo || which sudo-rs || which pkexec || which run0 || echo "$(which su) -mc" )
 
 # Logic to allow for logging while keeping the script interactive. It requires `script` which should be
@@ -44,10 +45,7 @@ fi
 
 function __notify {
 	if [[ $EUID -eq 0  ]]; then
-		local __target_user="${DOAS_USER:-${SUDO_USER-:$(id -un "${PKEXEC_UID-:$EUID}")}}"
-		local __uid
-		__uid=$(id -u "$__target_user")
-		runuser -u "$__target_user" -- env DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/${__uid}/bus" notify-send "$@"
+		runuser -u "$__user" -- env DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/${__uid}/bus" notify-send "$@"
     	else
 		notify-send "$@"
 	fi
