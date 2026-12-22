@@ -11,7 +11,10 @@ Options:
 
 Updates the system, removes unnecessary packages, rebuild packages
 broken due to perl updates, fixes any vulnurabilities via glsa-check,
-and updates most/all local databases."
+and updates most/all local databases.
+
+It's recommended to run as root to prevent password slowdowns,
+though not necessary."
    exit 
 fi
 
@@ -24,7 +27,9 @@ fi
 #   exit 1
 #fi
 
-__doas=$(which doas || which sudo || which sudo-rs || which pkexec || which run0 || su -mc )
+stage="intro"
+__user=${DOAS_USER:-${SUDO_USER:-$PKEXEC_UID}}
+[[ $EUID -eq 0 ]] && __doas='' || __doas=$(which doas || which sudo || which sudo-rs || which pkexec || which run0 || su -mc )
 
 # Logic to allow for logging while keeping the script interactive. It requires `script` which should be
 # included with sys-apps/util-linux by default. It re-execs the script in `script` so stdout and stderr
@@ -34,20 +39,26 @@ __doas=$(which doas || which sudo || which sudo-rs || which pkexec || which run0
 # automatically processes the color codes.
 if [[ -z "$__within_wrapper" ]]; then
     export __within_wrapper=1
-    exec script -q -e -c "$(printf '%q ' "$0" "$@")" /dev/null \
-        > >(tee >($__doas tee /var/log/gentoo-update.log >/dev/null)) \
-        2> >(tee >($__doas tee /var/log/gentoo-update.error >/dev/null) >&2)
+    exec script -q -e -c "$(printf '%q ' "$0" "$@")" /dev/null > >(tee >($__doas tee /var/log/gentoo-update.log >/dev/null)) 2> >(tee >($__doas tee /var/log/gentoo-update.error >/dev/null) >&2)
 fi
 
-__user=${DOAS_USER:-${SUDO_USER:-$PKEXEC_UID}}
-stage="intro"
+function __notify {
+	if [[ $EUID -eq 0  ]]; then
+		local __target_user="${DOAS_USER:-$SUDO_USER}"
+		local __uid=$(id -u "$target_user")
+		runuser -u "$__target_user" -- env DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/${__uid:-$PKEXEC_UID}/bus" notify-send "$@"
+    	else
+		notify-send "$@"
+	fi
+}
+
 
 function errornotif {
-notify-send "Update failed!" "Error in $stage phase, check /var/log/gentoo-update.error for details" ; exit
+__notify "Update failed!" "Error in $stage phase, check /var/log/gentoo-update.error for details" ; exit
 }
 
 function uhoh {
-notify-send 'Update failed!' "Error during $stage?? How'd you do that? Check /var/log/gentoo-update.error for details" ; exit
+__notify 'Update failed!' "Error during $stage?? How'd you do that? Check /var/log/gentoo-update.error for details" ; exit
 }
 
 if [ "$1" != "--no-sync" ] && [ "$1" != "-ns" ]; then
