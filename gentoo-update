@@ -18,10 +18,6 @@ though not necessary."
    exit 
 fi
 
-# unused: script requires being run as normal user in order for desktop notifications to work
-# if you know a work around, please tell me or submit a pull or whatever because i don't really
-# have the time to work on this for very long
-
 #if [[ $EUID -ne 0 ]]; then
 #   echo "This script must be run as root" 
 #   exit 1
@@ -30,7 +26,7 @@ fi
 stage="intro"
 __user="${DOAS_USER:-${SUDO_USER:-$(id -un "${PKEXEC_UID:-$EUID}")}}"
 __uid="${PKEXEC_UID:-$(id -u "$__user")}"
-[[ $EUID -eq 0 ]] && __doas='' || __doas=$(command -v doas || command -v sudo || command -v sudo-rs || command -v pkexec || command -v run0 || echo "$(command -v su) -mc" )
+[[ $EUID -eq 0 ]] && __doas='' || __doas=$(command -v doas || command -v sudo || command -v sudo-rs || command -v pkexec || command -v run0 ) || {echo "No priviledge escalator found. Please run the script directly as root."; exit 69}
 
 # Logic to allow for logging while keeping the script interactive. It requires `script` command -v should be
 # included with sys-apps/util-linux by default. It re-execs the script in `script` so stdout and stderr
