@@ -30,10 +30,12 @@ DOAS=$(which doas || which sudo || which pkexec || which run0 || su -mc )
 # included with sys-apps/util-linux by default. It re-execs the script in `script` so stdout and stderr
 # can be seperated without making it uninteractable or uncolored.
 # UNDER NO CIRCUMSTANCES SHOULD THE IF STATEMENT BE REMOVED. Doing so will result in a fork bomb.
+# They're saved 1:1, meaning color codes are left intact. They are best viewed using a pager like less, which
+# automatically processes the color codes.
 if [[ -z "$__WITHIN_WRAPPER" ]]; then
     export __WITHIN_WRAPPER=1
-    exec script -q -e -c "$(printf '%q ' "$0" "$@")" /dev/null \
-        > >(tee >($__DOAS tee /var/log/gentoo-update.log >/dev/null)) \
+    exec script -q -e -c "$(printf '%q ' "$0" "$@")" /dev/null 
+        > >(tee >($__DOAS tee /var/log/gentoo-update.log >/dev/null)) 
         2> >(tee >($__DOAS tee /var/log/gentoo-update.error >/dev/null) >&2)
 fi
 
