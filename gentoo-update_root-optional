@@ -5,38 +5,32 @@ if [[ "$1" == "-h" ]] || [[ "$1" == "--help" ]] ; then
 Options:
  -h, --help             Show this help message then exit.
 
- --no-sync, -ns         Don't sync, use if the previous update
-                        attempt failed in order to reduce strain
-                        on the mirrors. 
+ --no-sync, -ns         Don't sync, use if the previous update attempt failed in
+                        order to reduce strain on the mirrors.
 
-Updates the system, removes unnecessary packages, rebuild packages
-broken due to perl updates, fixes any vulnurabilities via glsa-check,
-and updates most/all local databases.
+Updates the system, removes unnecessary packages, rebuild packages broken due to
+perl updates, checks for any vulnurabilities via glsa-check, and updates
+most/all local databases.
 
 It's recommended to run as root to prevent password slowdowns,
 though not necessary."
    exit 
 fi
 
-#if [[ $EUID -ne 0 ]]; then
-#   echo "This script must be run as root" 
-#   exit 1
-#fi
-
 stage="intro"
 __user="${DOAS_USER:-${SUDO_USER:-$(id -un "${PKEXEC_UID:-$EUID}")}}"
 __uid="${PKEXEC_UID:-$(id -u "$__user")}"
 [[ $EUID -eq 0 ]] && __doas='' || __doas=$(command -v doas || command -v sudo || command -v sudo-rs || command -v pkexec || command -v run0 ) || {echo "No priviledge escalator found. Please run the script directly as root."; exit 69}
 
-# Logic to allow for logging while keeping the script interactive. It requires `script` command -v should be
+# Logic to allow for logging while keeping the script interactive. It requires `script` which should be
 # included with sys-apps/util-linux by default. It re-execs the script in `script` so stdout and stderr
 # can be seperated without making it uninteractable or uncolored.
 # UNDER NO CIRCUMSTANCES SHOULD THE IF STATEMENT BE REMOVED. Doing so will result in a fork bomb.
-# They're saved 1:1, meaning color codes are left intact. They are best viewed using a pager like less, command -v
+# They're saved 1:1, meaning color codes are left intact. They are best viewed using a pager like less, which
 # automatically processes the color codes.
 if [[ -z "$__within_wrapper" ]]; then
-    export __within_wrapper=1
-    exec script -q -e -c "$(printf '%q ' "$0" "$@")" /dev/null > >(tee >($__doas tee /var/log/gentoo-update.log >/dev/null)) 2> >(tee >($__doas tee /var/log/gentoo-update.error >/dev/null) >&2)
+	export __within_wrapper=1
+	exec script -q -e -c "$(printf '%q ' "$0" "$@")" /dev/null > >(tee >($__doas tee /var/log/gentoo-update.log >/dev/null)) 2> >(tee >($__doas tee /var/log/gentoo-update.error >/dev/null) >&2)
 fi
 
 function __notify {
@@ -87,9 +81,6 @@ if [ $error_code -eq 6 ];then
    glsa_found=1
 fi
 
-#stage="glsa fix" 
-#$__doas glsa-check -fq all || errornotif
-
 stage="flatpak update" 
 $__doas flatpak upgrade -y --noninteractive || errornotif
 
@@ -104,4 +95,7 @@ if [ $glsa_found = 1 ];then
 	echo "CHECK 'glsa-check -t all'!!!! A GLSA has been found on your system!!!"
 fi
 
-echo 'Update finished. Remember to run `dispatch-conf` or your equivalent'
+echo -e "\nUpdate finished.
+
+Remember to run \`dispatch-conf\` or your equivalent, check for new kernel
+sources, and reboot if necessary."

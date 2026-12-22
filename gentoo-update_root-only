@@ -1,0 +1,98 @@
+#!/usr/bin/bash
+if [[ "$1" == "-h" ]] || [[ "$1" == "--help" ]] ; then
+   echo "Usage: $(basename "$0") [OPTIONS]
+
+Options:
+ -h, --help             Show this help message then exit.
+
+ --no-sync, -ns         Don't sync, use if the previous update attempt failed in
+                        order to reduce strain on the mirrors.
+
+Updates the system, removes unnecessary packages, rebuild packages broken due to
+perl updates, checks for any vulnurabilities via glsa-check, and updates
+most/all local databases."
+   exit 
+fi
+
+if [[ $EUID -ne 0 ]]; then
+   echo "This script must be run as root" 
+   exit 1
+fi
+
+stage="intro"
+__user="${DOAS_USER:-${SUDO_USER:-$(id -un "${PKEXEC_UID:-$EUID}")}}"
+__uid="${PKEXEC_UID:-$(id -u "$__user")}"
+
+# Logic to allow for logging while keeping the script interactive. It requires `script` which should be
+# included with sys-apps/util-linux by default. It re-execs the script in `script` so stdout and stderr
+# can be seperated without making it uninteractable or uncolored.
+# UNDER NO CIRCUMSTANCES SHOULD THE IF STATEMENT BE REMOVED. Doing so will result in a fork bomb.
+# They're saved 1:1, meaning color codes are left intact. They are best viewed using a pager like less, which
+# automatically processes the color codes.
+if [[ -z "$__within_wrapper" ]]; then
+	export __within_wrapper=1
+	exec script -q -e -c "$(printf '%q ' "$0" "$@")" /dev/null > >(tee /var/log/gentoo-update.log ) 2> >(tee /var/log/gentoo-update.error >&2)
+fi
+
+function __notify {
+	runuser -u "$__user" -- env DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/${__uid}/bus" notify-send "$@" 2>/dev/null || printf '\n%s\n' "$@"
+}
+
+
+function errornotif {
+__notify "Update failed!" "Error in $stage phase, check /var/log/gentoo-update.error for details" ; exit 1
+}
+
+function uhoh {
+__notify 'Update failed!' "Error during $stage?? How'd you do that? Check /var/log/gentoo-update.error for details" ; exit 1
+}
+
+if [ "$1" != "--no-sync" ] && [ "$1" != "-ns" ]; then
+   stage="sync"
+   eix-sync || errornotif 
+fi
+
+function update {
+stage="system update" 
+emerge --keep-going --verbose --update --newuse --deep --tree @world || errornotif
+
+stage="depclean" 
+emerge --depclean || errornotif
+
+stage="pfl update" 
+pfl || errornotif 
+
+stage="perl-fix" 
+perl-cleaner --all --verbose || errornotif
+
+stage="reverse dependency fix" 
+revdep-rebuild --ignore --verbose || errornotif
+
+stage="glsa scan"
+glsa_found=0
+glsa-check --test --quiet all
+export error_code=$?
+if [ $error_code -eq 6 ];then
+   __notify "CHECK 'glsa-check -t all'!!!! A GLSA has been found on your system!!!"
+   error_code=
+   glsa_found=1
+fi
+
+stage="flatpak update" 
+flatpak upgrade -y --noninteractive || errornotif
+
+stage="obselete package detection" 
+eix-test-obsolete || uhoh
+}
+
+time update
+
+if [ $glsa_found = 1 ];then
+	__notify "CHECK 'glsa-check -t all'!!!! A GLSA has been found on your system!!!"
+	echo "CHECK 'glsa-check -t all'!!!! A GLSA has been found on your system!!!"
+fi
+
+echo -e "\nUpdate finished.
+
+Remember to run \`dispatch-conf\` or your equivalent, check for new kernel
+sources, and reboot if necessary."
