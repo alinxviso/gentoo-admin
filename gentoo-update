@@ -24,7 +24,7 @@ fi
 #   exit 1
 #fi
 
-DOAS=$(which doas || which sudo || which pkexec || which run0 || su -mc )
+__doas=$(which doas || which sudo || which sudo-rs || which pkexec || which run0 || su -mc )
 
 # Logic to allow for logging while keeping the script interactive. It requires `script` which should be
 # included with sys-apps/util-linux by default. It re-execs the script in `script` so stdout and stderr
@@ -32,14 +32,14 @@ DOAS=$(which doas || which sudo || which pkexec || which run0 || su -mc )
 # UNDER NO CIRCUMSTANCES SHOULD THE IF STATEMENT BE REMOVED. Doing so will result in a fork bomb.
 # They're saved 1:1, meaning color codes are left intact. They are best viewed using a pager like less, which
 # automatically processes the color codes.
-if [[ -z "$__WITHIN_WRAPPER" ]]; then
-    export __WITHIN_WRAPPER=1
-    exec script -q -e -c "$(printf '%q ' "$0" "$@")" /dev/null 
-        > >(tee >($__DOAS tee /var/log/gentoo-update.log >/dev/null)) 
-        2> >(tee >($__DOAS tee /var/log/gentoo-update.error >/dev/null) >&2)
+if [[ -z "$__within_wrapper" ]]; then
+    export __within_wrapper=1
+    exec script -q -e -c "$(printf '%q ' "$0" "$@")" /dev/null \
+        > >(tee >($__doas tee /var/log/gentoo-update.log >/dev/null)) \
+        2> >(tee >($__doas tee /var/log/gentoo-update.error >/dev/null) >&2)
 fi
 
-user=$__DOAS_USER
+__user=${DOAS_USER:-${SUDO_USER:-$PKEXEC_UID}}
 stage="intro"
 
 function errornotif {
@@ -52,28 +52,28 @@ notify-send 'Update failed!' "Error during $stage?? How'd you do that? Check /va
 
 if [ "$1" != "--no-sync" ] && [ "$1" != "-ns" ]; then
    stage="sync"
-   $__DOAS eix-sync || errornotif 
+   $__doas eix-sync || errornotif 
 fi
 
 function update {
 stage="system update" 
-$__DOAS emerge --keep-going --verbose --update --newuse --deep --tree @world || errornotif
+$__doas emerge --keep-going --verbose --update --newuse --deep --tree @world || errornotif
 
 stage="depclean" 
-$__DOAS emerge -c || errornotif
+$__doas emerge -c || errornotif
 
 stage="pfl update" 
 pfl || errornotif 
 
 stage="perl-fix" 
-$__DOAS perl-cleaner --all --verbose || errornotif
+$__doas perl-cleaner --all --verbose || errornotif
 
 stage="reverse dependency fix" 
-$__DOAS revdep-rebuild --ignore --verbose || errornotif
+$__doas revdep-rebuild --ignore --verbose || errornotif
 
 stage="glsa scan"
 glsa_found=0
-$__DOAS glsa-check --test --quiet all
+$__doas glsa-check --test --quiet all
 export error_code=$?
 if [ $error_code -eq 6 ];then
    notify-send "CHECK 'glsa-check -t all'!!!! A GLSA has been found on your system!!!"
@@ -82,13 +82,13 @@ if [ $error_code -eq 6 ];then
 fi
 
 #stage="glsa fix" 
-#$__DOAS glsa-check -fq all || errornotif
+#$__doas glsa-check -fq all || errornotif
 
 stage="flatpak update" 
-$__DOAS flatpak upgrade -y --noninteractive || errornotif
+$__doas flatpak upgrade -y --noninteractive || errornotif
 
 stage="obselete package detection" 
-$__DOAS eix-test-obsolete || uhoh
+$__doas eix-test-obsolete || uhoh
 }
 
 time update
