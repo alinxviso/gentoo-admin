@@ -29,7 +29,7 @@ fi
 
 stage="intro"
 __user=${DOAS_USER:-${SUDO_USER:-$PKEXEC_UID}}
-[[ $EUID -eq 0 ]] && __doas='' || __doas=$(which doas || which sudo || which sudo-rs || which pkexec || which run0 || su -mc )
+[[ $EUID -eq 0 ]] && __doas='' || __doas=$(which doas || which sudo || which sudo-rs || which pkexec || which run0 || echo "$(which su) -mc" )
 
 # Logic to allow for logging while keeping the script interactive. It requires `script` which should be
 # included with sys-apps/util-linux by default. It re-execs the script in `script` so stdout and stderr
@@ -44,9 +44,10 @@ fi
 
 function __notify {
 	if [[ $EUID -eq 0  ]]; then
-		local __target_user="${DOAS_USER:-$SUDO_USER}"
-		local __uid=$(id -u "$target_user")
-		runuser -u "$__target_user" -- env DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/${__uid:-$PKEXEC_UID}/bus" notify-send "$@"
+		local __target_user="${DOAS_USER:-${SUDO_USER-:$(id -un "${PKEXEC_UID-:$EUID}")}}"
+		local __uid
+		__uid=$(id -u "$__target_user")
+		runuser -u "$__target_user" -- env DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/${__uid}/bus" notify-send "$@"
     	else
 		notify-send "$@"
 	fi
@@ -54,11 +55,11 @@ function __notify {
 
 
 function errornotif {
-__notify "Update failed!" "Error in $stage phase, check /var/log/gentoo-update.error for details" ; exit
+__notify "Update failed!" "Error in $stage phase, check /var/log/gentoo-update.error for details" ; exit 1
 }
 
 function uhoh {
-__notify 'Update failed!' "Error during $stage?? How'd you do that? Check /var/log/gentoo-update.error for details" ; exit
+__notify 'Update failed!' "Error during $stage?? How'd you do that? Check /var/log/gentoo-update.error for details" ; exit 1
 }
 
 if [ "$1" != "--no-sync" ] && [ "$1" != "-ns" ]; then
@@ -87,7 +88,7 @@ glsa_found=0
 $__doas glsa-check --test --quiet all
 export error_code=$?
 if [ $error_code -eq 6 ];then
-   notify-send "CHECK 'glsa-check -t all'!!!! A GLSA has been found on your system!!!"
+   __notify "CHECK 'glsa-check -t all'!!!! A GLSA has been found on your system!!!"
    error_code=
    glsa_found=1
 fi
@@ -105,7 +106,7 @@ $__doas eix-test-obsolete || uhoh
 time update
 
 if [ $glsa_found = 1 ];then
-	notify-send "CHECK 'glsa-check -t all'!!!! A GLSA has been found on your system!!!"
+	__notify "CHECK 'glsa-check -t all'!!!! A GLSA has been found on your system!!!"
 	echo "CHECK 'glsa-check -t all'!!!! A GLSA has been found on your system!!!"
 fi
 
