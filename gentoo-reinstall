@@ -67,7 +67,7 @@ stage="glsa scan"
 glsa_found=0
 glsa-check --test --quiet all || uhoh
 export error_code=$?
-if [ $error_code = 6 ];then
+if [ "$error_code" = 6 ];then
    echo "CHECK 'glsa-check -t all'! A GLSA has been found on your system!"
    error_code=
    glsa_found=1
@@ -81,7 +81,7 @@ eix-test-obsolete || uhoh
 }
 
 time reinstall
-if [ $glsa_found = 1 ];then
+if [ "$glsa_found" = 1 ];then
    echo "CHECK 'glsa-check -t all'! A GLSA has been found on your system!"
 fi
 
