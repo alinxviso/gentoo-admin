@@ -20,7 +20,7 @@ fi
 stage="intro"
 __user="${DOAS_USER:-${SUDO_USER:-$(id -un "${PKEXEC_UID:-$EUID}")}}"
 __uid="${PKEXEC_UID:-$(id -u "$__user")}"
-[[ $EUID -eq 0 ]] && __doas='' || __doas=$(command -v doas || command -v sudo || command -v sudo-rs || command -v pkexec || command -v run0 ) || {echo "No priviledge escalator found. Please run the script directly as root."; exit 69}
+[[ $EUID -eq 0 ]] && __doas='' || __doas=$(command -v doas || command -v sudo || command -v sudo-rs || command -v pkexec || command -v run0 ) || { echo "No priviledge escalator found. Please run the script directly as root."; exit 69 ;}
 
 # Logic to allow for logging while keeping the script interactive. It requires `script` which should be
 # included with sys-apps/util-linux by default. It re-execs the script in `script` so stdout and stderr
@@ -75,7 +75,7 @@ stage="glsa scan"
 glsa_found=0
 $__doas glsa-check --test --quiet all
 export error_code=$?
-if [ $error_code -eq 6 ];then
+if [ "$error_code" -eq 6 ];then
    __notify "CHECK 'glsa-check -t all'!!!! A GLSA has been found on your system!!!"
    error_code=
    glsa_found=1
@@ -90,7 +90,7 @@ $__doas eix-test-obsolete || uhoh
 
 time update
 
-if [ $glsa_found = 1 ];then
+if [ "$glsa_found" = 1 ];then
 	__notify "CHECK 'glsa-check -t all'!!!! A GLSA has been found on your system!!!"
 	echo "CHECK 'glsa-check -t all'!!!! A GLSA has been found on your system!!!"
 fi
