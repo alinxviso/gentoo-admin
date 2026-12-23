@@ -23,6 +23,14 @@ stage="intro"
 __user="${DOAS_USER:-${SUDO_USER:-$(id -un "${PKEXEC_UID:-$EUID}")}}"
 __uid="${PKEXEC_UID:-$(id -u "$__user")}"
 
+echo "__user=$__user
+__uid=$__uid
+DOAS_USER=$DOAS_USER
+SUDO_USER=$SUDO_USER
+PKEXEC_UID=$PKEXEC_UID
+EUID=$EUID
+\$(id -un \"\$PKEXEC_UID\")=$(id -un "$PKEXEC_UID")"
+
 # Logic to allow for logging while keeping the script interactive. It requires `script` which should be
 # included with sys-apps/util-linux by default. It re-execs the script in `script` so stdout and stderr
 # can be seperated without making it uninteractable or uncolored.
