@@ -20,7 +20,7 @@ fi
 stage="intro"
 __user="${DOAS_USER:-${SUDO_USER:-$(id -un "${PKEXEC_UID:-$EUID}")}}"
 __uid="${PKEXEC_UID:-$(id -u "$__user")}"
-[[ $EUID -eq 0 ]] && __doas='' || __doas=$(command -v doas || command -v sudo || command -v sudo-rs || command -v pkexec || command -v run0 ) || { echo "No priviledge escalator found. Please run the script directly as root."; exit 69 ;}
+[[ "$EUID" -eq 0 ]] && __doas='' || __doas="$(command -v doas || command -v sudo || command -v sudo-rs || command -v pkexec || command -v run0 )" || { echo "No privilege escalator found. Please run the script directly as root."; exit 69 ;}
 
 # Logic to allow for logging while keeping the script interactive. It requires `script` which should be
 # included with sys-apps/util-linux by default. It re-execs the script in `script` so stdout and stderr
@@ -30,7 +30,8 @@ __uid="${PKEXEC_UID:-$(id -u "$__user")}"
 # automatically processes the color codes.
 if [[ -z "$__within_wrapper" ]]; then
 	export __within_wrapper=1
-	exec script -q -e -c "$(printf '%q ' "$0" "$@")" /dev/null > >(tee >($__doas tee /var/log/gentoo-update.log >/dev/null)) 2> >(tee >($__doas tee /var/log/gentoo-update.error >/dev/null) >&2)
+	script -q -e -c "$(printf '%q ' "$0" "$@")" /dev/null 2>&1 | "$__doas" tee /var/log/gentoo-update.log
+	exit "${PIPESTATUS[0]}"
 fi
 
 function __notify {
@@ -63,7 +64,7 @@ stage="depclean"
 $__doas emerge -c || errornotif
 
 stage="pfl update" 
-pfl || errornotif 
+$__doas pfl || errornotif 
 
 stage="perl-fix" 
 $__doas perl-cleaner --all --verbose || errornotif
