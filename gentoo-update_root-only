@@ -96,7 +96,7 @@ eix-test-obsolete || uhoh
 
 time update
 
-if [ "$glsa_found" = 1 ];then
+if [ "$glsa_found" -eq 1 ];then
 	__notify "CHECK 'glsa-check -t all'!!!! A GLSA has been found on your system!!!"
 	echo "CHECK 'glsa-check -t all'!!!! A GLSA has been found on your system!!!"
 fi

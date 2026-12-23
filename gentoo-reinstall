@@ -31,7 +31,8 @@ __uid="${PKEXEC_UID:-$(id -u "$__user")}"
 # automatically processes the color codes.
 if [[ -z "$__within_wrapper" ]]; then
 	export __within_wrapper=1
-	exec script -q -e -c "$(printf '%q ' "$0" "$@")" /dev/null > >(tee /var/log/gentoo-reinstall.log ) 2> >(tee /var/log/gentoo-reinstall.error >&2)
+	script -q -e -c "$(printf '%q ' "$0" "$@")" /dev/null 2>&1 | tee /var/log/gentoo-reinstall.log 
+	exit "${PIPESTATUS[0]}"
 fi
 
 function errornotif {
@@ -67,7 +68,7 @@ stage="glsa scan"
 glsa_found=0
 glsa-check --test --quiet all || uhoh
 export error_code=$?
-if [ "$error_code" = 6 ];then
+if [ "$error_code" -eq 6 ];then
    echo "CHECK 'glsa-check -t all'! A GLSA has been found on your system!"
    error_code=
    glsa_found=1
@@ -81,9 +82,11 @@ eix-test-obsolete || uhoh
 }
 
 time reinstall
-if [ "$glsa_found" = 1 ];then
+if [ "$glsa_found" -eq 1 ];then
    echo "CHECK 'glsa-check -t all'! A GLSA has been found on your system!"
 fi
 
-echo -e "\nReinstall done. Remember to run \`dispatch-conf\` or your equivalent, check for 
+echo -e "\nReinstall finished. 
+
+Remember to run \`dispatch-conf\` or your equivalent, check for 
 new kernel sources, and reboot."
